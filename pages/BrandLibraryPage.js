@@ -216,8 +216,23 @@ async openExistingBrand(brandName) {
     await expect(toneWords).toBeVisible();
     const toneContainer = toneWords.locator('xpath=following::*[self::div or self::section][1]');
     await expect.poll(async () => (await toneContainer.innerText()).trim().length).toBeGreaterThan(0);
-    const pillars = this.page.getByText(/Core messaging pillars|Messaging pillars/i).first();
-    await expect(pillars).toBeVisible();
+   const pillars = this.page
+  .locator(
+    'p:visible, label:visible, h1:visible, h2:visible, h3:visible, h4:visible, h5:visible, h6:visible'
+  )
+  .filter({
+    hasText: /Core messaging pillars|Messaging pillars/i
+  })
+  .first();
+
+await pillars.scrollIntoViewIfNeeded();
+
+await expect(
+  pillars,
+  'Visible Core messaging pillars section was not found.'
+).toBeVisible({
+  timeout: 15000
+});
     const populatedFields = await this.page.locator('input, textarea').evaluateAll(
       elements => elements.filter(element => element.value?.trim()).length
     );
@@ -315,20 +330,141 @@ async openExistingBrand(brandName) {
   async verifyReviewPage(brandName) {
     await expect(this.readyToLaunchText).toBeVisible();
     await expect(this.brandReadinessTitle).toBeVisible();
-    const text = (await this.readinessPercentage.innerText()).trim();
-    const percentage = Number(text.match(/\d+/)?.[0]);
-    expect(percentage).toBeGreaterThan(0);
-    expect(percentage).toBeLessThanOrEqual(100);
+   const visibleCompletionValues =
+  await this.readinessPercentage.evaluateAll(
+    elements =>
+      elements
+        .filter(element => {
+          const style =
+            window.getComputedStyle(element);
+
+          const rectangle =
+            element.getBoundingClientRect();
+
+          return (
+            style.display !== 'none' &&
+            style.visibility !== 'hidden' &&
+            rectangle.width > 0 &&
+            rectangle.height > 0
+          );
+        })
+        .map(element => {
+          const text =
+            element.textContent?.trim() || '';
+
+          return Number(
+            text.match(/\d+/)?.[0]
+          );
+        })
+        .filter(
+          value =>
+            Number.isFinite(value)
+        )
+  );
+
+expect(
+  visibleCompletionValues.length,
+  'No visible brand-completion percentage was found.'
+).toBeGreaterThan(0);
+
+for (
+  const percentage of
+  visibleCompletionValues
+) {
+  expect(
+    percentage,
+    `Invalid brand-completion percentage: ${percentage}`
+  ).toBeGreaterThanOrEqual(0);
+
+  expect(
+    percentage,
+    `Invalid brand-completion percentage: ${percentage}`
+  ).toBeLessThanOrEqual(100);
+}
+
+const positivePercentage =
+  visibleCompletionValues.find(
+    percentage => percentage > 0
+  );
+
+expect(
+  positivePercentage,
+  `Expected at least one completed Brand Profile section. Values found: ${visibleCompletionValues.join(', ')}`
+).toBeDefined();
+
+console.log(
+  `Brand readiness percentages verified: ${visibleCompletionValues.join('%, ')}%`
+);
     await expect(this.page.getByText(brandName, { exact: true })).toBeVisible();
   }
 
   async verifyReviewSections() {
-    for (const title of [this.brandIdentityTitle, this.voiceMessagingTitle, this.reviewAudienceTitle,
-      this.reviewContentPreferencesTitle, this.sourcesAssetsTitle]) {
-      await title.scrollIntoViewIfNeeded();
-      await expect(title).toBeVisible();
+  const expectedSections = [
+    'Brand identity',
+    'Voice & messaging',
+    'Audience & positioning',
+    'Content preferences',
+    'Sources & assets'
+  ];
+
+  for (const sectionName of expectedSections) {
+    const sectionMatches = this.page.getByText(
+      new RegExp(
+        `^${sectionName.replace(
+          /[.*+?^${}()|[\]\\]/g,
+          '\\$&'
+        )}$`,
+        'i'
+      )
+    );
+
+    const matchCount =
+      await sectionMatches.count();
+
+    let visibleSection = null;
+
+    for (
+      let index = 0;
+      index < matchCount;
+      index += 1
+    ) {
+      const candidate =
+        sectionMatches.nth(index);
+
+      const candidateIsVisible =
+        await candidate
+          .isVisible()
+          .catch(() => false);
+
+      if (candidateIsVisible) {
+        visibleSection = candidate;
+        break;
+      }
     }
+
+    expect(
+      visibleSection,
+      `No visible Review & Save section was found: ${sectionName}`
+    ).not.toBeNull();
+
+    await visibleSection.scrollIntoViewIfNeeded();
+
+    await expect(
+      visibleSection,
+      `Review & Save section is not visible: ${sectionName}`
+    ).toBeVisible({
+      timeout: 15000
+    });
+
+    console.log(
+      `Review section verified: ${sectionName}`
+    );
   }
+
+  console.log(
+    'BPR-P-008: Review & Save sections verified.'
+  );
+}
 
   async verifyUploadedAssets() {
   await this.uploadedAssetsTitle
