@@ -1,0 +1,4 @@
+Redington Outreach QA - Add-on Context Upload
+
+Verification marker: REDD-QA-UPLOAD-001
+This is a dummy brief for testing text-file upload and removal only. Do not use it to generate messages or launch a campaign.

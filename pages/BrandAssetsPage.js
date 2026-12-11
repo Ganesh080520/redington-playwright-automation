@@ -508,45 +508,17 @@ this.kitReviewBackButton =
   // ==========================================
 
   async openGenerateCreativeKit() {
-    await this.generateNewButton
-      .scrollIntoViewIfNeeded();
+  await expect(this.generateNewButton).toBeVisible();
+  await expect(this.generateNewButton).toBeEnabled();
+  await this.generateNewButton.click();
 
-    await expect(
-      this.generateNewButton
-    ).toBeVisible();
+  await this.page.waitForURL(
+    url => url.pathname.replace(/\/$/, '') === '/brand-assets/generate',
+    { timeout: 30_000 }
+  );
 
-    await expect(
-      this.generateNewButton
-    ).toBeEnabled();
-
-    await this.generateNewButton.click();
-
-    await this.page.waitForURL(
-      url =>
-        url.pathname.includes(
-          '/brand-lab/generate'
-        ),
-      {
-        timeout: 30000,
-        waitUntil: 'domcontentloaded'
-      }
-    );
-
-    await expect(
-      this.generateCreativeKitHeading
-    ).toBeVisible({
-      timeout: 30000
-    });
-
-    await expect(
-      this.creativeBriefTitle
-    ).toBeVisible();
-
-    console.log(
-      'Generate Creative Kit page opened.'
-    );
-  }
-
+  await expect(this.embeddedStudioTitle).toBeVisible({ timeout: 30_000 });
+}
   // ==========================================
   // CUSTOM CREATIVE-BRIEF DROPDOWN
   // ==========================================
@@ -737,45 +709,26 @@ this.kitReviewBackButton =
   // VERIFY EMBEDDED STUDIO
   // ==========================================
 
-  async verifyEmbeddedStudio() {
-    await this.embeddedStudioTitle
-      .scrollIntoViewIfNeeded();
+ async verifyEmbeddedStudio() {
+  await expect(this.embeddedStudioTitle).toBeVisible();
 
-    await expect(
-      this.embeddedStudioTitle
-    ).toBeVisible();
-
-    const iframeVisible =
-      await this.embeddedStudioFrame
-        .isVisible()
-        .catch(() => false);
-
-    if (iframeVisible) {
-      console.log(
-        'Embedded creative studio iframe is visible.'
-      );
-    } else {
-      /*
-       * Some deployments render the studio through
-       * an embedded web component instead of an iframe.
-       */
-      const studioContent =
-        this.page.getByText(
-          /What would you like to create\?/i
-        );
-
-      await expect(
-        studioContent
-      ).toBeVisible({
-        timeout: 30000
+  await expect.poll(async () => {
+    for (const frame of this.page.frames()) {
+      const newChat = frame.getByRole('button', {
+        name: /^\s*\+?\s*New chat\s*$/i
       });
 
-      console.log(
-        'Embedded creative studio content is visible.'
-      );
+      if (await newChat.isVisible()) {
+        return true;
+      }
     }
-  }
 
+    return false;
+  }, {
+    timeout: 30_000,
+    message: 'The embedded Mavic studio should display its New chat button'
+  }).toBe(true);
+}
   // ==========================================
   // VERIFY GENERATED ASSETS SECTION
   // ==========================================

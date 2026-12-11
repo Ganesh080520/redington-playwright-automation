@@ -507,12 +507,17 @@ class ReferenceLibraryPage extends BasePage {
         logoPath
       );
 
-    const productAsset =
-      await this.verifyAssetCard(
-        'Product',
-        guidelineFileName,
-        brandName
-      );
+       const productPath = process.env.PRODUCT_FILE;
+
+    if (!productPath) {
+      throw new Error('PRODUCT_FILE must be configured.');
+    }
+
+    const productAsset = await this.verifyAssetCard(
+      'Product',
+      path.basename(productPath),
+      brandName
+    );
 
     const guidelineAsset =
       await this.verifyAssetCard(

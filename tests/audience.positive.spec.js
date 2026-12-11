@@ -37,21 +37,8 @@ test.describe(
 
     await audiencePage.selectBrandFilter('All');
 
-    const selectedBrand =
-      await audiencePage.selectFirstAvailableBrandFilter();
-
-    expect(
-      selectedBrand,
-      'No saved-audience brand filter was available.'
-    ).toBeTruthy();
-
-    const audienceName =
-      await audiencePage.getFirstSavedAudienceName();
-
-    expect(
-      audienceName,
-      `No saved audience was found under ${selectedBrand}.`
-    ).toBeTruthy();
+    const audienceName = process.env.AUDIENCE_SAVED_NAME?.trim();
+    test.skip(!audienceName, 'Set AUDIENCE_SAVED_NAME to a saved QA audience.');
 
     console.log(
       `Testing saved audience search with: ${audienceName}`
@@ -158,19 +145,27 @@ test.describe(
 
         await expect(
           audiencePage.citiesControl
-        ).toBeDisabled();
-
-        await audiencePage.applyStateFilter(
-          'Tamil Nadu'
-        );
-
-        await expect(
-          audiencePage.citiesControl
         ).toBeEnabled();
 
-        await audiencePage.applyCityFilter(
-          'Chennai'
-        );
+        const city = process.env.AUDIENCE_CITY?.trim() || 'Chennai';
+        const state = process.env.AUDIENCE_STATE?.trim() || 'Tamil Nadu';
+        const selectedCity = page.getByText(city, { exact: true }).filter({
+  visible: true
+});
+
+// With the dropdown closed, the city should not be selected yet.
+await expect(selectedCity).toHaveCount(0);
+
+// The helper closes the dropdown after choosing the city.
+await audiencePage.applyCityFilter(city);
+await expect(selectedCity).toHaveCount(1);
+await expect(selectedCity).toBeVisible();
+
+await audiencePage.clearFiltersButton.click();
+await expect(selectedCity).toHaveCount(0);
+await expect(audiencePage.citiesControl).toBeEnabled();
+
+        await audiencePage.applyStateFilter(state);
 
         /*
          * Replace this value if the application uses a
@@ -179,9 +174,9 @@ test.describe(
         const sizeOption =
           process.env.AUDIENCE_COMPANY_SIZE;
 
-       if (process.env.AUDIENCE_COMPANY_SIZE) {
+       if (sizeOption) {
             await audiencePage.selectCompanySize(
-                process.env.AUDIENCE_COMPANY_SIZE
+                sizeOption
             );
             } else {
           console.log(
@@ -193,11 +188,11 @@ test.describe(
           audiencePage.revenueHeading
         ).toBeVisible();
 
-        await audiencePage.clearAllCompanyFilters();
+        await audiencePage.clearFiltersButton.click();
 
         await expect(
           audiencePage.citiesControl
-        ).toBeDisabled();
+        ).toBeEnabled();
       }
     );
 

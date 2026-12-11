@@ -1979,6 +1979,512 @@ async continueToChannels() {
         data
       );
   }
+
+  async selectTargetState(state) {
+  if (!state?.trim()) {
+    throw new Error('Configure a state, for example Tamil Nadu.');
+  }
+
+  const stateName = state.trim();
+  const stateControl = this.page.getByRole('combobox', {
+    name: 'Select state or region',
+    exact: true
+  });
+
+  await expect(stateControl).toBeEnabled();
+  await stateControl.click();
+
+  const stateOption = this.page.getByRole('option', {
+    name: stateName,
+    exact: true
+  });
+
+  await expect(stateOption).toBeVisible();
+  await stateOption.click();
+
+  await expect(
+    this.page.getByRole('combobox', {
+      name: 'Select state / region first',
+      exact: true
+    })
+  ).toHaveCount(0);
+}
+
+async openOutreachForQaCampaign(campaignId) {
+  const id = campaignId?.trim();
+
+  if (!id || !/^[a-z0-9-]+$/i.test(id)) {
+    throw new Error('Set CAMPAIGN_OUTREACH_QA_ID to a dedicated QA campaign ID.');
+  }
+
+  await this.page.goto(`/campaigns/${id}/outreach`);
+
+  await expect(this.page).toHaveURL(/\/campaigns\/[^/]+\/outreach\/?(?:[?#].*)?$/);
+  await expect(
+    this.page.getByText('Choose the audience', { exact: true })
+  ).toBeVisible();
+}
+
+async selectOutreachSavedAudience(audienceName) {
+  const summary = this.page
+    .getByText('Audience selected', { exact: true })
+    .locator('..');
+
+  await expect(summary).toBeVisible();
+  await expect(
+    summary,
+    `${audienceName} is already selected; reset the QA campaign before rerunning.`
+  ).not.toContainText(audienceName);
+
+  const audience = this.page.getByText(audienceName, { exact: true });
+
+  await expect(
+    audience,
+    `Saved audience "${audienceName}" should be listed on Outreach.`
+  ).toBeVisible();
+  await audience.click();
+
+  await expect(summary).toContainText(audienceName);
+}
+
+async verifyOutreachIntegrationOptions() {
+  const label = this.page.getByText('Channel integration', { exact: true });
+  const labelRow = label.locator('..');
+  const trigger = labelRow.locator('xpath=following-sibling::button[1]');
+
+  const menu = trigger.locator('xpath=following-sibling::*[1]');
+  const option = (name) => menu.getByRole('button', { name, exact: true });
+
+  await expect(trigger).toHaveText('Email');
+  await trigger.click();
+
+  for (const name of ['Email', 'LinkedIn', 'Google Ads']) {
+    await expect(option(name), `${name} should be listed in the menu`).toBeVisible();
+  }
+
+  await trigger.click();
+
+  await expect(option('LinkedIn')).toBeHidden();
+  await expect(option('Google Ads')).toBeHidden();
+  await expect(trigger).toHaveText('Email');
+}
+
+async verifyOutreachChannelSwitch() {
+  const label = this.page.getByText('Channel integration', { exact: true });
+  const trigger = label.locator('..').locator('xpath=following-sibling::button[1]');
+  const menu = trigger.locator('xpath=following-sibling::*[1]');
+  const option = (name) => menu.getByRole('button', { name, exact: true });
+
+  const summaryValue = this.page
+    .getByText('Integration', { exact: true })
+    .locator('xpath=preceding-sibling::p[1]');
+
+  await expect(trigger).toHaveText('Email');
+  await expect(summaryValue).toHaveText(/^email$/i);
+
+  await trigger.click();
+
+  try {
+    await option('LinkedIn').click();
+    await expect(trigger).toHaveText('LinkedIn');
+    await expect(summaryValue).toHaveText(/^linkedin$/i);
+  } finally {
+    const emailOption = option('Email');
+
+    if ((await trigger.innerText()).trim() !== 'Email') {
+      if (!(await emailOption.isVisible())) {
+        await trigger.click();
+      }
+      await emailOption.click();
+    }
+
+    await expect(trigger).toHaveText('Email');
+    await expect(summaryValue).toHaveText(/^email$/i);
+  }
+}
+
+async verifyOutreachIntegrationPersists() {
+  const label = this.page.getByText('Channel integration', { exact: true });
+  const trigger = label.locator('..').locator('xpath=following-sibling::button[1]');
+  const menu = trigger.locator('xpath=following-sibling::*[1]');
+  const option = (name) => menu.getByRole('button', { name, exact: true });
+
+  const summaryValue = this.page
+    .getByText('Integration', { exact: true })
+    .locator('xpath=preceding-sibling::p[1]');
+
+  const expectChannel = async (name, summaryText) => {
+    await expect(trigger).toHaveText(name);
+    await expect(summaryValue).toHaveText(summaryText);
+  };
+
+  await expectChannel('Email', /^email$/i);
+
+  try {
+    await trigger.click();
+    await option('LinkedIn').click();
+    await expectChannel('LinkedIn', /^linkedin$/i);
+
+    await this.page.reload();
+    await expectChannel('LinkedIn', /^linkedin$/i);
+  } finally {
+    await expect(trigger).toBeVisible();
+    const currentChannel = (await trigger.innerText()).trim();
+
+    if (currentChannel !== 'Email') {
+      if (!(await option('Email').isVisible())) {
+        await trigger.click();
+      }
+      await option('Email').click();
+      await expectChannel('Email', /^email$/i);
+
+      await this.page.reload();
+    }
+
+    await expectChannel('Email', /^email$/i);
+  }
+}
+
+async verifyOutreachGuidelineAvailable(fileName) {
+  const trigger = this.page.getByRole('button', {
+    name: 'Select a guideline file',
+    exact: true
+  });
+  const guideline = this.page.getByText(fileName, { exact: true });
+
+  await expect(trigger).toBeVisible();
+  await expect(guideline).toBeHidden();
+
+  await trigger.click();
+  await expect(guideline, `${fileName} should be listed`).toBeVisible();
+
+  await trigger.click();
+  await expect(guideline).toBeHidden();
+  await expect(trigger).toHaveText('Select a guideline file');
+}
+
+async verifyOutreachGuidelinePreparation(fileName, successText) {
+  const guidelinesLabel = this.page.getByText(/^Brand guidelines\s*\*?$/i);
+  const guidelinesField = guidelinesLabel.locator(
+    'xpath=ancestor::div[.//button][1]'
+  );
+
+  const placeholder = guidelinesField.getByRole('button', {
+    name: 'Select a guideline file',
+    exact: true
+  });
+  const selectedFile = guidelinesField.getByRole('button', {
+    name: fileName,
+    exact: true
+  });
+  const success = guidelinesField.getByText(successText, { exact: true });
+
+  await expect(placeholder, 'Start with no guideline selected').toBeVisible();
+  await expect(success, 'Preparation should not already be complete').toBeHidden();
+
+  await placeholder.click();
+  await this.page.getByText(fileName, { exact: true }).click();
+
+  await expect(placeholder).toBeHidden();
+  await expect(selectedFile, 'The guideline picker should show the selected PDF')
+    .toBeVisible();
+  await expect(success, 'Brand Guidelines should show preparation is complete')
+    .toBeVisible({ timeout: 60_000 });
+}
+
+async verifyOutreachManualBrief() {
+  const briefText = 'QA test brief: verify manual entry without generating messages.';
+
+  const typeManually = this.page.getByRole('button', {
+    name: 'Type manually',
+    exact: true
+  });
+  const emptyEditor = this.page.getByRole('textbox', {
+    name: 'Type your extra brief here…',
+    exact: true
+  });
+  const manualBrief = this.page.getByText('Manual brief', { exact: true });
+  const filledEditor = this.page.getByRole('textbox', {
+    name: /^Extra brief for message generation\b/i
+  });
+  const clearButton = this.page.getByRole('button', {
+    name: 'Clear',
+    exact: true
+  });
+
+  await expect(manualBrief, 'Start with no existing manual brief').toBeHidden();
+  await typeManually.click();
+  await expect(emptyEditor).toBeEditable();
+  await expect(emptyEditor).toHaveValue('');
+
+  await emptyEditor.fill(briefText);
+  await expect(manualBrief).toBeVisible();
+  await expect(filledEditor).toHaveValue(briefText);
+
+  await clearButton.click();
+  await expect(manualBrief).toBeHidden();
+  await expect(filledEditor).toBeHidden();
+
+  await typeManually.click();
+  await expect(emptyEditor).toHaveValue('');
+}
+
+async verifyOutreachTxtBriefUpload(filePath) {
+  const chooseFile = this.page.getByRole('button', {
+    name: 'Choose file',
+    exact: true
+  });
+  const typeManually = this.page.getByRole('button', {
+    name: 'Type manually',
+    exact: true
+  });
+  const fileName = this.page.getByText('QA.txt', { exact: true });
+  const uploadedBrief = fileName.locator('xpath=ancestor::div[.//textarea][1]');
+  const preview = uploadedBrief.locator('textarea');
+  const ready = uploadedBrief.getByText('Ready for generation', { exact: true });
+  const clear = uploadedBrief.getByRole('button', { name: 'Clear', exact: true });
+
+  await expect(typeManually, 'Start with no existing add-on brief').toBeVisible();
+  await expect(fileName).toBeHidden();
+
+  const [fileChooser] = await Promise.all([
+    this.page.waitForEvent('filechooser'),
+    chooseFile.click()
+  ]);
+  await fileChooser.setFiles(filePath);
+
+  await expect(fileName, 'Uploaded filename should be displayed').toBeVisible();
+
+  try {
+    await expect(ready).toBeVisible();
+    await expect(preview).toHaveValue(/REDD-QA-UPLOAD-001/);
+  } finally {
+    // Clear only the card identified by the uploaded QA filename.
+    await clear.click();
+    await expect(fileName).toBeHidden();
+    await expect(preview).toBeHidden();
+    await expect(typeManually).toBeVisible();
+  }
+}
+
+outreachChooseFileButton() {
+  return this.page.getByRole('button', {
+    name: 'Choose file',
+    exact: true
+  });
+}
+
+outreachTypeManuallyButton() {
+  return this.page.getByRole('button', {
+    name: 'Type manually',
+    exact: true
+  });
+}
+
+outreachSavedBriefEditor() {
+  return this.page.getByRole('textbox', {
+    name: /^Extra brief for message generation\b/i
+  });
+}
+
+async verifyOutreachTxtBriefPreview(filePath) {
+  const chooseFile = this.outreachChooseFileButton();
+  const typeManually = this.outreachTypeManuallyButton();
+  const preview = this.outreachSavedBriefEditor();
+
+  await expect(chooseFile).toBeVisible();
+  await expect(
+    typeManually,
+    'Setup: use a clean QA campaign with no existing add-on brief'
+  ).toBeVisible();
+  await expect(preview, 'Setup: no saved brief should be loaded').toBeHidden();
+
+  const [fileChooser] = await Promise.all([
+    this.page.waitForEvent('filechooser'),
+    chooseFile.click()
+  ]);
+  await fileChooser.setFiles(filePath);
+
+  await expect(
+    this.page.getByText('QA.txt', { exact: true }),
+    'The uploaded filename should be displayed'
+  ).toBeVisible();
+
+  await expect(
+    this.page.getByText('Ready for generation', { exact: true }),
+    'The uploaded brief should be ready'
+  ).toBeVisible();
+
+  await expect(preview, 'The preview should contain the QA marker')
+    .toHaveValue(/REDD-QA-UPLOAD-001/);
+}
+
+async verifyOutreachTxtBriefClearPersists() {
+  const savedBrief = this.outreachSavedBriefEditor();
+  const typeManually = this.outreachTypeManuallyButton();
+  const chooseFile = this.outreachChooseFileButton();
+  const clear = this.page.getByRole('button', {
+    name: 'Clear',
+    exact: true
+  });
+
+  // Only clear the known dummy brief on a dedicated QA campaign.
+  await expect(savedBrief, 'Setup: the saved QA brief must be loaded')
+    .toHaveValue(/REDD-QA-UPLOAD-001/);
+
+  await clear.click();
+  await expect(savedBrief, 'Clear should remove the brief immediately')
+    .toBeHidden();
+  await expect(typeManually).toBeVisible();
+
+  await this.page.reload();
+  await expect(chooseFile, 'Outreach should finish loading').toBeVisible();
+
+  await expect(savedBrief, 'The cleared brief should not reappear after reload')
+    .toBeHidden();
+  await expect(typeManually, 'The empty brief controls should return after reload')
+    .toBeVisible();
+}
+
+async verifyOutreachGenerateMessagesButtonState() {
+  const generateMessages = this.page.getByRole('button', {
+    name: 'Generate messages',
+    exact: true
+  });
+
+  const guidelinePlaceholder = this.page.getByRole('button', {
+    name: 'Select a guideline file',
+    exact: true
+  });
+
+  const audienceSummary = this.page
+    .getByText('Audience selected', { exact: true })
+    .locator('..');
+
+  await expect(
+    guidelinePlaceholder,
+    'Start with no brand guideline selected'
+  ).toBeVisible();
+
+  await expect(audienceSummary).toBeVisible();
+
+const selectedTestAudience = audienceSummary.getByText('Test-IT', {
+  exact: true
+});
+
+if (!(await selectedTestAudience.isVisible())) {
+  await this.selectOutreachSavedAudience('Test-IT');
+}
+
+await expect(selectedTestAudience).toBeVisible();
+  await expect(guidelinePlaceholder).toBeVisible();
+
+  await expect(generateMessages).toBeVisible();
+  await expect(
+    generateMessages,
+    'Selecting an audience alone should not enable Generate messages'
+  ).toBeDisabled();
+
+  await this.verifyOutreachGuidelinePreparation(
+    'novagrid-brand-guidelines.pdf',
+    'Ready'
+  );
+
+  await expect(audienceSummary).toContainText('Test-IT');
+  await expect(
+    generateMessages,
+    'Generate messages should enable once the guideline is ready and the audience is selected'
+  ).toBeEnabled();
+}
+//------------------------------------------------
+//SEPERATE TEST CASES FOR OUTREACH PAGE VERIFICATION
+async verifyOutreachGenerateMessagesEnabledWithReadyGuideline() {
+  const guidelinePicker = this.page.getByRole('button', {
+    name: 'Select a guideline file',
+    exact: true
+  });
+
+  const selectedAudience = this.page
+    .getByText('Audience selected', { exact: true })
+    .locator('..')
+    .getByText('Test-IT', { exact: true });
+
+  const generateMessages = this.page.getByRole('button', {
+    name: 'Generate messages',
+    exact: true
+  });
+
+  await expect(
+    guidelinePicker,
+    'Setup: start with no brand guideline selected'
+  ).toBeVisible();
+
+  if (!(await selectedAudience.isVisible())) {
+    await this.selectOutreachSavedAudience('Test-IT');
+  }
+  await expect(selectedAudience).toBeVisible();
+
+ const fileName = 'novagrid-brand-guidelines.pdf';
+
+const guidelineField = this.page
+  .getByText(/^Brand guidelines\s*\*?$/i)
+  .locator('xpath=ancestor::div[.//button][1]');
+
+await guidelinePicker.click();
+await guidelineField.getByText(fileName, { exact: true }).click();
+
+await expect(
+  guidelineField.getByRole('button', { name: fileName, exact: true }),
+  'The picker should show the selected guideline'
+).toBeVisible();
+
+await expect(
+  guidelineField.getByText('Ready', { exact: true }),
+  'The selected guideline should be ready'
+).toBeVisible({ timeout: 60_000 });
+
+  await expect(selectedAudience, 'Test-IT should remain selected').toBeVisible();
+  await expect(generateMessages).toBeVisible();
+  await expect(
+    generateMessages,
+    'Generate messages should be enabled with Test-IT selected and the guideline ready'
+  ).toBeEnabled();
+}
+//------------------------------------------------
+
+async verifyOutreachExistingGeneratedDrafts() {
+  await expect(
+    this.page.getByText('Generated messages', { exact: true }),
+    'Setup: use a QA draft that already has generated messages'
+  ).toBeVisible();
+
+  await expect(
+    this.page.getByText(/Showing first 5 of 5 contacts/i)
+  ).toBeVisible();
+
+  await expect(this.page.getByText(/^1\s*·\s*Email intro$/i)).toBeVisible();
+
+  // Verify stable excerpts from the existing QA draft, not the full copy.
+  const subject = 'Assessing EdgeHub X1 for your technology roadmap';
+
+  // The subject may render as text or as the value of an editable input.
+  await expect.poll(async () => {
+    if (await this.page.getByText(subject, { exact: true }).isVisible()) {
+      return true;
+    }
+
+    return this.page.locator('input:visible').evaluateAll(
+      (inputs, expectedSubject) =>
+        inputs.some(input => input.value.trim() === expectedSubject),
+      subject
+    );
+  }, { message: 'The first email draft should show its subject' }).toBe(true);
+
+  await expect(
+    this.page.getByText(/When evaluating platform investments/i),
+    'The first email draft should show its body'
+  ).toBeVisible();
+}
 }
 
 module.exports = {
