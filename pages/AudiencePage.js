@@ -1374,45 +1374,77 @@ async selectCompanySize(companySize) {
     return match ? Number(match[1]) : null;
   }
 
-  async goToNextPage() {
-    const currentPage = await this.getCurrentPageNumber();
+async goToNextPage() {
+  const currentPage = await this.getCurrentPageNumber();
+  expect(currentPage, 'Current audience results page').toBeGreaterThan(0);
 
-    await expect(this.nextButton).toBeEnabled();
-    await this.nextButton.click();
+  const targetPage = currentPage + 1;
 
-    await expect
-      .poll(
-        () => this.getCurrentPageNumber(),
-        {
-          timeout: 20000
-        }
-      )
-      .toBe(currentPage + 1);
+  await expect(this.nextButton).toBeEnabled();
 
-    console.log('Moved to the next result page.');
-  }
+  const [response] = await Promise.all([
+    this.page.waitForResponse(response => {
+      const request = response.request();
+
+      if (
+        request.method() !== 'POST' ||
+        new URL(response.url()).pathname.replace(/\/$/, '') !==
+          '/api/sprouts/contacts/search'
+      ) {
+        return false;
+      }
+
+      try {
+        return Number(request.postDataJSON()?.page) === targetPage;
+      } catch {
+        return false;
+      }
+    }, { timeout: 30_000 }),
+    this.nextButton.click()
+  ]);
+
+  expect(response.ok(), `Search for page ${targetPage} should succeed`).toBe(true);
+
+  const downloadError = await response.finished();
+  expect(downloadError, `Page ${targetPage} response should finish`).toBeNull();
+
+  await expect.poll(
+    () => this.getCurrentPageNumber(),
+    {
+      timeout: 20_000,
+      message: `Next should move from page ${currentPage} to page ${targetPage}.`
+    }
+  ).toBe(targetPage);
+
+  console.log(`Moved to result page ${targetPage}; search response finished.`);
+}
 
   async goToPreviousPage() {
-    const currentPage = await this.getCurrentPageNumber();
+  // await expect(
+  //   this.loadingAudienceData,
+  //   'Audience loading must finish before clicking Previous.'
+  // ).toBeHidden({ timeout: 20_000 });
 
-    if (!currentPage || currentPage <= 1) {
-      return;
+  const currentPage = await this.getCurrentPageNumber();
+
+  expect(
+    currentPage,
+    'Previous pagination must start on page 2 or later.'
+  ).toBeGreaterThan(1);
+
+  await expect(this.previousButton).toBeEnabled();
+  await this.previousButton.click();
+
+  await expect.poll(
+    () => this.getCurrentPageNumber(),
+    {
+      timeout: 20_000,
+      message: `Previous should move from page ${currentPage} to page ${currentPage - 1}.`
     }
+  ).toBe(currentPage - 1);
 
-    await expect(this.previousButton).toBeEnabled();
-    await this.previousButton.click();
-
-    await expect
-      .poll(
-        () => this.getCurrentPageNumber(),
-        {
-          timeout: 20000
-        }
-      )
-      .toBe(currentPage - 1);
-
-    console.log('Moved to the previous result page.');
-  }
+  console.log(`Moved from page ${currentPage} to page ${currentPage - 1}.`);
+}
 
   async verifyFirstPagePreviousBehavior() {
     expect(await this.getCurrentPageNumber()).toBe(1);

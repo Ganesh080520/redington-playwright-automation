@@ -416,3 +416,31 @@ IMPORTANT EXECUTION NOTES
 5. Do not click Launch Campaign during QA automation unless explicitly authorized.
 6. Verify the required upload files before Brand Creation execution.
 7. Open the HTML report and trace when a test fails.
+
+
+Run these commands from the Redington project folder:
+=====================================================
+
+cd T:\redington-playwright
+
+git status
+
+git branch --show-current
+
+git add pages tests package.json package-lock.json playwright.config.js
+
+git status
+
+git commit -m "Update Redington Playwright tests and page objects"
+
+git pull --rebase origin main
+
+git push origin main
+
+
+Avoid uploading sensitive/generated files:
+=========================================
+
+git restore --staged .env
+git restore --staged playwright-report
+git restore --staged test-results
